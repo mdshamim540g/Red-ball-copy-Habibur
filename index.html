@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Red Ball Game</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #87CEEB;
+      font-family: Arial, sans-serif;
+    }
+    #rotateScreen {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: #222;
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      font-size: 22px;
+      z-index: 9999;
+    }
+    canvas {
+      display: none;
+      background: linear-gradient(#87CEEB, #cceeff);
+    }
+    #scoreBoard {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 24px;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 2px 2px 4px #000;
+    }
+  </style>
+</head>
+<body>
+  <div id="rotateScreen">
+    🔄 Please rotate your phone<br>
+    <small>(Landscape mode required)</small>
+  </div>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="gameCanvas" width="900" height="500"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const rotateScreen = document.getElementById("rotateScreen");
+    const scoreBoard = document.getElementById("scoreBoard");
+
+    // Orientation check
+    function checkOrientation() {
+      if (window.innerWidth > window.innerHeight) {
+        rotateScreen.style.display = "none";
+        canvas.style.display = "block";
+      } else {
+        rotateScreen.style.display = "flex";
+        canvas.style.display = "none";
+      }
+    }
+    window.addEventListener("resize", checkOrientation);
+    checkOrientation();
+
+    // Player (Red Ball)
+    const player = {
+      x: 100,
+      y: 400,
+      radius: 20,
+      color: "red",
+      dy: 0,
+      dx: 0,
+      gravity: 0.6,
+      jumpPower: -12,
+      grounded: false,
+      angle: 0
+    };
+
+    // Ground
+    const groundHeight = 50;
+
+    // Obstacles & enemies
+    let obstacles = [];
+    let enemies = [];
+    let movingPlatforms = [];
+    let frame = 0;
+    let score = 0;
+
+    // Swipe controls
+    let touchStartX = 0, touchStartY = 0;
+    document.addEventListener("touchstart", e => {
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    });
+    document.addEventListener("touchend", e => {
+      const t = e.changedTouches[0];
+      let dx = t.clientX - touchStartX;
+      let dy = t.clientY - touchStartY;
+
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 50) player.dx = 5;   // Move right
+        else if (dx < -50) player.dx = -5; // Move left
+      } else {
+        if (dy < -50 && player.grounded) {
+          player.dy = player.jumpPower; // Jump
+          player.grounded = false;
+        }
+      }
+    });
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+      ctx.beginPath();
+      ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+      ctx.fillStyle = player.color;
+      ctx.fill();
+      ctx.closePath();
+
+      // Eyes
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(-6, -5, 5, 0, Math.PI * 2);
+      ctx.arc(6, -5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "black";
+      ctx.beginPath();
+      ctx.arc(-6, -5, 2, 0, Math.PI * 2);
+      ctx.arc(6, -5, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawGround() {
+      ctx.fillStyle = "#654321";
+      ctx.fillRect(0, canvas.height - groundHeight, canvas.width, groundHeight);
+    }
+
+    function drawObstacles() {
+      ctx.fillStyle = "green";
+      obstacles.forEach(ob => {
+        ctx.fillRect(ob.x, ob.y, ob.width, ob.height);
+      });
+    }
+
+    function drawEnemies() {
+      ctx.fillStyle = "purple";
+      enemies.forEach(en => {
+        ctx.fillRect(en.x, en.y, en.width, en.height);
+      });
+    }
+
+    function drawPlatforms() {
+      ctx.fillStyle = "#888";
+      movingPlatforms.forEach(p => {
+        ctx.fillRect(p.x, p.y, p.width, p.height);
+      });
+    }
+
+    function updateObstacles() {
+      if (frame % 160 === 0) {
+        const height = Math.random() * 40 + 30;
+        obstacles.push({
+          x: canvas.width,
+          y: canvas.height - groundHeight - height,
+          width: 30,
+          height: height
+        });
+      }
+      obstacles.forEach(ob => ob.x -= 4);
+      obstacles = obstacles.filter(ob => ob.x + ob.width > 0);
+    }
+
+    function updateEnemies() {
+      if (frame % 300 === 0) {
+        enemies.push({
+          x: canvas.width,
+          y: canvas.height - groundHeight - 30,
+          width: 30,
+          height: 30,
+          dx: -2
+        });
+      }
+      enemies.forEach(en => {
+        en.x += en.dx;
+      });
+      enemies = enemies.filter(en => en.x + en.width > 0);
+    }
+
+    function updatePlatforms() {
+      if (frame % 400 === 0) {
+        movingPlatforms.push({
+          x: canvas.width,
+          y: canvas.height - groundHeight - 100,
+          width: 80,
+          height: 15,
+          dx: -2,
+          moveRange: 50,
+          startX: canvas.width,
+          dir: 1
+        });
+      }
+      movingPlatforms.forEach(p => {
+        p.x -= 3;
+        p.y += p.dir * 1;
+        if (p.y < canvas.height - groundHeight - 150 || p.y > canvas.height - groundHeight - 50) {
+          p.dir *= -1;
+        }
+      });
+      movingPlatforms = movingPlatforms.filter(p => p.x + p.width > 0);
+    }
+
+    function checkCollision() {
+      for (let ob of obstacles) {
+        if (
+          player.x + player.radius > ob.x &&
+          player.x - player.radius < ob.x + ob.width &&
+          player.y + player.radius > ob.y
+        ) {
+          gameOver();
+        }
+      }
+      for (let en of enemies) {
+        if (
+          player.x + player.radius > en.x &&
+          player.x - player.radius < en.x + en.width &&
+          player.y + player.radius > en.y
+        ) {
+          gameOver();
+        }
+      }
+    }
+
+    function gameOver() {
+      alert("Game Over! Final Score: " + score);
+      document.location.reload();
+    }
+
+    function updatePlayer() {
+      player.x += player.dx;
+      player.y += player.dy;
+      player.dy += player.gravity;
+
+      if (player.y + player.radius >= canvas.height - groundHeight) {
+        player.y = canvas.height - groundHeight - player.radius;
+        player.dy = 0;
+        player.grounded = true;
+      }
+
+      // Platform collision
+      movingPlatforms.forEach(p => {
+        if (
+          player.x + player.radius > p.x &&
+          player.x - player.radius < p.x + p.width &&
+          player.y + player.radius > p.y &&
+          player.y + player.radius < p.y + p.height + 10 &&
+          player.dy >= 0
+        ) {
+          player.y = p.y - player.radius;
+          player.dy = 0;
+          player.grounded = true;
+        }
+      });
+
+      // Rotation
+      if (Math.abs(player.dx) > 0.5) {
+        player.angle += player.dx * 0.1;
+      }
+
+      // Friction
+      player.dx *= 0.9;
+    }
+
+    function updateScore() {
+      score++;
+      scoreBoard.innerText = "Score: " + score;
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawGround();
+      drawPlayer();
+      drawObstacles();
+      drawEnemies();
+      drawPlatforms();
+
+      updatePlayer();
+      updateObstacles();
+      updateEnemies();
+      updatePlatforms();
+      checkCollision();
+      updateScore();
+
+      frame++;
+      requestAnimationFrame(gameLoop);
+    }
+
+    gameLoop();
+  </script>
+</body>
+</html>
